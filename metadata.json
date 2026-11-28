@@ -1,0 +1,6 @@
+{
+  "name": "RUHIRAA | Luxury Jewellery",
+  "description": "Timeless handcrafted luxury jewellery — sculpted 22k gold earrings, freshwater pearl necklaces, diamond rings, and artisanal bracelets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
