@@ -66,10 +66,11 @@ interface AuthStore {
   adminCredentialHash: string | null;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.DATA_DIR?.trim()
+  ? path.resolve(process.env.DATA_DIR.trim())
+  : path.resolve(process.cwd(), 'data');
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 
-const LEGACY_DB_FILE = path.resolve(DATA_DIR, 'ruhiraa-db.json');
 const PRODUCTS_FILE = path.resolve(DATA_DIR, 'products.json');
 const ORDERS_FILE = path.resolve(DATA_DIR, 'orders.json');
 const SUBSCRIBERS_FILE = path.resolve(DATA_DIR, 'subscribers.json');
@@ -214,39 +215,6 @@ function readJsonFile<T>(filePath: string, fallback: T): T {
 export function ensureStoreInitialized(): void {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-
-  // Migrate legacy combined store if present and individual files don't exist yet
-  if (fs.existsSync(LEGACY_DB_FILE) && !fs.existsSync(PRODUCTS_FILE)) {
-    try {
-      const legacy = JSON.parse(fs.readFileSync(LEGACY_DB_FILE, 'utf8')) as {
-        products?: StoredProduct[];
-        orders?: StoredOrder[];
-        subscribers?: StoredSubscriber[];
-        adminCredentialHash?: string | null;
-      };
-      writeJsonAtomic(
-        PRODUCTS_FILE,
-        Array.isArray(legacy.products) ? legacy.products : SEED_PRODUCTS
-      );
-      writeJsonAtomic(
-        ORDERS_FILE,
-        Array.isArray(legacy.orders) ? legacy.orders : []
-      );
-      writeJsonAtomic(
-        SUBSCRIBERS_FILE,
-        Array.isArray(legacy.subscribers) ? legacy.subscribers : []
-      );
-      writeJsonAtomic(AUTH_FILE, {
-        adminCredentialHash:
-          typeof legacy.adminCredentialHash === 'string'
-            ? legacy.adminCredentialHash
-            : null,
-      } satisfies AuthStore);
-      return;
-    } catch {
-      // Fall through to individual seed initialization
-    }
-  }
 
   if (!fs.existsSync(PRODUCTS_FILE)) {
     writeJsonAtomic(PRODUCTS_FILE, SEED_PRODUCTS);

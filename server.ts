@@ -28,7 +28,12 @@ import {
 } from './server/store.ts';
 
 const PORT = Number(process.env.PORT || 3000);
-const IS_PROD = process.env.NODE_ENV === 'production';
+const DIST_DIR = path.resolve(process.cwd(), 'dist');
+const IS_PROD =
+  process.env.NODE_ENV === 'production' ||
+  (process.env.NODE_ENV !== 'development' &&
+    process.env.npm_lifecycle_event === 'start' &&
+    fs.existsSync(path.join(DIST_DIR, 'index.html')));
 
 // Ephemeral in-memory fallback for signing session/checkout tokens when env secret is unset
 const EPHEMERAL_SIGNING_SECRET = crypto.randomBytes(32);
@@ -179,10 +184,22 @@ interface PendingCheckoutPayload {
 
 async function startServer(): Promise<void> {
   const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.use(express.json({ limit: '4mb' }));
 
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   app.use('/uploads', express.static(UPLOADS_DIR));
+
+  // Healthcheck for Hostinger / load balancers
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, status: 'healthy' });
+  });
 
   // Public: Product catalog
   app.get('/api/products', (_req, res) => {
@@ -786,6 +803,10 @@ async function startServer(): Promise<void> {
     });
   });
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
   // Frontend Vite dev middleware or static dist serving
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
@@ -795,10 +816,18 @@ async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(DIST_DIR, {
+        maxAge: '1h',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(distDir, 'index.html'));
+      res.sendFile(path.resolve(DIST_DIR, 'index.html'));
     });
   }
 
